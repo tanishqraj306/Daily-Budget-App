@@ -1,227 +1,159 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+import csv
+import os
 
-typedef struct TransactionNode
-{
-    int date;
-    float amount;
-    char category[50];
-    struct TransactionNode *next;
-} TransactionNode;
+# -------------------------------
+# Data Structure
+# -------------------------------
+class DayRecord:
+    def __init__(self, date, budget):
+        self.date = date
+        self.budget = budget
+        self.remaining = budget
+        self.transactions = []   # list of (amount, category)
 
-typedef struct DayRecordNode
-{
-    int date;
-    float budget;
-    float remaining;
-    struct DayRecordNode *next;
-} DayRecordNode;
 
-DayRecordNode *createMonthRecord(float monthlyBudget, int daysInMonth)
-{
-    DayRecordNode *head = NULL, *temp, *newNode;
-    float dailyBudget = monthlyBudget / daysInMonth;
+# -------------------------------
+# Create Month
+# -------------------------------
+def create_month(monthly_budget, days_in_month):
+    per_day = monthly_budget / days_in_month
+    month = {}
+    for d in range(1, days_in_month + 1):
+        month[d] = DayRecord(d, per_day)
+    return month
 
-    for (int i = 1; i <= daysInMonth; i++)
-    {
-        newNode = (DayRecordNode *)malloc(sizeof(DayRecordNode));
-        newNode->date = i;
-        newNode->budget = dailyBudget;
-        newNode->remaining = dailyBudget;
-        newNode->next = NULL;
 
-        if (head == NULL)
-        {
-            head = newNode;
-        }
-        else
-        {
-            temp->next = newNode;
-        }
-        temp = newNode;
-    }
-    return head;
-}
+# -------------------------------
+# Add Transaction
+# -------------------------------
+def add_transaction(month, date, amount, category):
+    if date not in month:
+        print("Invalid date!")
+        return
+    day = month[date]
 
-void addTransaction(DayRecordNode *monthlyRecord, int date, float amount, char *category, int daysInMonth)
-{
-    DayRecordNode *dayRecord = monthlyRecord;
+    day.transactions.append((amount, category))
+    day.remaining -= amount
+    if day.remaining < 0:
+        day.remaining = 0
 
-    while (dayRecord != NULL && dayRecord->date != date)
-    {
-        dayRecord = dayRecord->next;
-    }
+    print("Transaction added.")
 
-    if (dayRecord == NULL)
-    {
-        printf("Invalid date!\n");
-        return;
-    }
 
-    TransactionNode *newTransaction = (TransactionNode *)malloc(sizeof(TransactionNode));
-    newTransaction->date = date;
-    newTransaction->amount = amount;
-    strcpy(newTransaction->category, category);
-    newTransaction->next = NULL;
+# -------------------------------
+# Show Remaining Budget for a Day
+# -------------------------------
+def show_remaining(month, date):
+    if date not in month:
+        print("Invalid date!")
+        return
+    d = month[date]
+    print(f"Day {date} -> Remaining: {d.remaining:.2f} / {d.budget:.2f}")
+    if not d.transactions:
+        print("  No transactions.")
+    else:
+        for a, c in d.transactions:
+            print(f"  Spent {a} on {c}")
 
-    float difference = dayRecord->remaining - amount;
-    if (difference >= 0)
-    {
-        dayRecord->remaining = difference;
-    }
-    else
-    {
-        dayRecord->remaining = 0;
-        float deficitPerDay = -difference / (daysInMonth - date);
-        DayRecordNode *temp = dayRecord->next;
-        while (temp != NULL)
-        {
-            temp->remaining -= deficitPerDay;
-            temp = temp->next;
-        }
-    }
-}
 
-void displayRemainingBudget(DayRecordNode *monthlyRecord, int date)
-{
-    DayRecordNode *dayRecord = monthlyRecord;
+# -------------------------------
+# Save Data to CSV
+# -------------------------------
+def save_data(month, filename="budget_data.csv"):
+    with open(filename, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["date", "budget", "remaining", "amount", "category"])
 
-    while (dayRecord != NULL && dayRecord->date != date)
-    {
-        dayRecord = dayRecord->next;
-    }
+        for d in month.values():
+            if not d.transactions:
+                # save empty transaction row
+                w.writerow([d.date, d.budget, d.remaining, "", ""])
+            else:
+                for amount, cat in d.transactions:
+                    w.writerow([d.date, d.budget, d.remaining, amount, cat])
 
-    if (dayRecord == NULL)
-    {
-        printf("Invalid date!\n");
-    }
-    else
-    {
-        printf("Remaining budget for %d: %.2f\n", date, dayRecord->remaining);
-    }
-}
+    print("Data saved.")
 
-void saveDataToFile(DayRecordNode *monthlyRecord, char *filename)
-{
-    FILE *fp = fopen(filename, "w");
-    if (fp == NULL)
-    {
-        printf("Error opening file!\n");
-        return;
-    }
 
-    DayRecordNode *dayRecord = monthlyRecord;
-    TransactionNode *transaction;
+# -------------------------------
+# Load Data from CSV
+# -------------------------------
+def load_data(filename="budget_data.csv"):
+    if not os.path.exists(filename):
+        print("No saved file found.")
+        return None, None
 
-    while (dayRecord != NULL)
-    {
-        fprintf(fp, "%d,%.2f,%.2f\n", dayRecord->date, dayRecord->budget, dayRecord->remaining);
-        dayRecord = dayRecord->next;
-    }
+    month = {}
+    with open(filename, "r") as f:
+        r = csv.DictReader(f)
+        for row in r:
+            date = int(row["date"])
+            budget = float(row["budget"])
+            remaining = float(row["remaining"])
 
-    fclose(fp);
-    printf("Data saved successfully!\n");
-}
+            if date not in month:
+                month[date] = DayRecord(date, budget)
+                month[date].remaining = remaining
 
-DayRecordNode *loadDataFromFile(char *filename)
-{
-    FILE *fp = fopen(filename, "r");
-    if (fp == NULL)
-    {
-        printf("Error opening file or file not found!\n");
-        return NULL;
-    }
+            if row["amount"]:
+                amount = float(row["amount"])
+                category = row["category"]
+                month[date].transactions.append((amount, category))
 
-    DayRecordNode *head = NULL, *temp, *newNode;
-    int date;
-    float budget, remaining;
+    days_in_month = max(month.keys())
+    print("Data loaded.")
+    return month, days_in_month
 
-    while (fscanf(fp, "%d,%f,%f", &date, &budget, &remaining) == 3)
-    {
-        newNode = (DayRecordNode *)malloc(sizeof(DayRecordNode));
-        newNode->date = date;
-        newNode->budget = budget;
-        newNode->remaining = remaining;
-        newNode->next = NULL;
 
-        if (head == NULL)
-        {
-            head = newNode;
-        }
-        else
-        {
-            temp->next = newNode;
-        }
-        temp = newNode;
-    }
+# -------------------------------
+# Main Menu
+# -------------------------------
+def main():
+    print("=== Monthly Budget Tracker (Simple Version) ===")
 
-    fclose(fp);
-    return head;
-}
+    monthly_budget = float(input("Enter monthly budget: "))
+    days_in_month = int(input("Enter number of days in month: "))
 
-int main()
-{
-    float monthlyBudget;
-    int daysInMonth, choice, date;
-    float amount;
-    char category[50];
-    char filename[50] = "budget_data.csv";
+    month = create_month(monthly_budget, days_in_month)
 
-    printf("Enter monthly budget: ");
-    scanf("%f", &monthlyBudget);
+    while True:
+        print("\nMenu:")
+        print("1. Add Transaction")
+        print("2. View Remaining Budget")
+        print("3. Save Data")
+        print("4. Load Data")
+        print("5. Exit")
 
-    printf("Enter number of days in the month: ");
-    scanf("%d", &daysInMonth);
+        choice = input("Enter choice: ")
 
-    DayRecordNode *monthlyRecord = createMonthRecord(monthlyBudget, daysInMonth);
+        if choice == "1":
+            d = int(input("Enter date: "))
+            a = float(input("Enter amount: "))
+            c = input("Enter category: ")
+            add_transaction(month, d, a, c)
 
-    do
-    {
-        printf("\nMenu:\n");
-        printf("1. Add Transaction\n");
-        printf("2. View Remaining Budget\n");
-        printf("3. Save Data\n");
-        printf("4. Load Data\n");
-        printf("5. Exit\n");
-        printf("Enter your choice: ");
-        scanf("%d", &choice);
+        elif choice == "2":
+            d = int(input("Enter date: "))
+            show_remaining(month, d)
 
-        switch (choice)
-        {
-        case 1:
-            printf("Enter date (1-%d): ", daysInMonth);
-            scanf("%d", &date);
-            printf("Enter amount: ");
-            scanf("%f", &amount);
-            printf("Enter category: ");
-            scanf("%s", category);
-            addTransaction(monthlyRecord, date, amount, category, daysInMonth);
-            break;
-        case 2:
-            printf("Enter date (1-%d): ", daysInMonth);
-            scanf("%d", &date);
-            displayRemainingBudget(monthlyRecord, date);
-            break;
-        case 3:
-            saveDataToFile(monthlyRecord, filename);
-            break;
-        case 4:
-            monthlyRecord = loadDataFromFile(filename);
-            if (monthlyRecord == NULL)
-            {
-                printf("No saved data found.\n");
-            }
-            break;
-        case 5:
-            printf("Exiting...\n");
-            break;
-        default:
-            printf("Invalid choice!\n");
-        }
-    } while (choice != 5);
+        elif choice == "3":
+            save_data(month)
 
-    saveDataToFile(monthlyRecord, filename);
+        elif choice == "4":
+            month_loaded, days_loaded = load_data()
+            if month_loaded:
+                month = month_loaded
+                days_in_month = days_loaded
 
-    return 0;
-}
+        elif choice == "5":
+            save_data(month)
+            print("Exiting...")
+            break
+
+        else:
+            print("Invalid choice!")
+
+
+# Run program
+if __name__ == "__main__":
+    main()
